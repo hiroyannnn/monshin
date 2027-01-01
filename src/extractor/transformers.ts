@@ -153,7 +153,13 @@ export function createTransformersExtractor(options: TransformersExtractorOption
   }
 
   async function extractImpl(text: string): Promise<ExtractionResult> {
-    if (state !== "ready" && state !== "inferencing") {
+    // 再入ガード: inferencing 中の 2 回目の extract() を許すと、1 回目の
+    // summary パスの pending が superseded で reject され、しかもその reject は
+    // summary の catch で握りつぶされる。ready 以外は明示的に拒否する。
+    if (state === "inferencing") {
+      throw new Error("Extractor は推論中です。前の extract() の完了を待ってください");
+    }
+    if (state !== "ready") {
       throw new Error(`Extractor が ready ではありません (state=${state})`);
     }
     setState("inferencing");
@@ -187,7 +193,9 @@ export function createTransformersExtractor(options: TransformersExtractorOption
     }
 
     // inferencing のまま抜けてきた (summary も成功、もしくはローカル失敗のみ) 場合だけ ready に戻す。
-    if (state === "inferencing") setState("ready");
+    // 先頭の再入ガードで TS は state を "ready" に絞り込むが、await 中に
+    // setState で変わるため、ここでは絞り込みを外して今の値を比べる。
+    if ((state as ExtractorState) === "inferencing") setState("ready");
     return { fields, rawJson: parsed.rawJson };
   }
 

@@ -254,6 +254,36 @@ describe('createTransformersExtractor', () => {
     })
   })
 
+  describe('re-entrant extract guard', () => {
+    // 回帰テスト: PR #9 coderabbit (HIR-10 follow-up)
+    it('rejects a second extract() while the first is inferencing and keeps the first intact', async () => {
+      setNavigatorGpu({})
+      const { ext, worker } = makeExtractor()
+      const loadPromise = ext.load()
+      worker.emit({ type: 'loaded' })
+      await loadPromise
+
+      const first = ext.extract('頭痛がします')
+      expect(ext.state).toBe('inferencing')
+      await expect(ext.extract('2回目')).rejects.toThrow(/推論中/)
+      // 2 回目は worker に何も送っていない (load + fields の 2 件のみ)
+      expect(worker.posted).toHaveLength(2)
+
+      worker.emit({ type: 'result', raw: '{"name":"太郎"}' })
+      await Promise.resolve()
+      await Promise.resolve()
+      expect(worker.posted.at(-1)).toMatchObject({ type: 'extract', mode: 'summary' })
+      // fields パスと summary パスの間でも再入は拒否される
+      await expect(ext.extract('3回目')).rejects.toThrow(/推論中/)
+      worker.emit({ type: 'result', raw: '要約' })
+
+      const result = await first
+      expect(result.fields.name).toBe('太郎')
+      expect(result.fields.summary).toBe('要約')
+      expect(ext.state).toBe('ready')
+    })
+  })
+
   describe('dispose()', () => {
     it('terminates the worker and sets state disposed', async () => {
       setNavigatorGpu({})
