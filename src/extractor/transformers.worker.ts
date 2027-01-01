@@ -189,5 +189,16 @@ ctx.addEventListener("message", (event: MessageEvent<WorkerRequest>) => {
     case "unload":
       void handleUnload();
       break;
+    default: {
+      // 未知のリクエスト型を黙って捨てると、メイン側の pending が永久に保留する。
+      // 既存のエラーイベント形式で送り返して呼び出し側に気付かせる。
+      const unknownType = (req as { type?: unknown }).type;
+      post({
+        type: "error",
+        code: "unknown",
+        message: `未知のリクエスト型です: ${String(unknownType)}`,
+      });
+      break;
+    }
   }
 });
