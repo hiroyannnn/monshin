@@ -193,7 +193,9 @@ export function createTransformersExtractor(options: TransformersExtractorOption
     }
 
     // inferencing のまま抜けてきた (summary も成功、もしくはローカル失敗のみ) 場合だけ ready に戻す。
-    if (state === "inferencing") setState("ready");
+    // 先頭の再入ガードで TS は state を "ready" に絞り込むが、await 中に
+    // setState で変わるため、ここでは絞り込みを外して今の値を比べる。
+    if ((state as ExtractorState) === "inferencing") setState("ready");
     return { fields, rawJson: parsed.rawJson };
   }
 
